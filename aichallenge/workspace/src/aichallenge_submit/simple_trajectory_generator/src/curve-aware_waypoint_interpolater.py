@@ -155,15 +155,16 @@ def arc_lengths(P):
 # ------------------------------------------------------------
 # 2) SPEED PLANNING
 # ------------------------------------------------------------
+"""
 def speed_plan(P, kappa,
                v_min=1.0, v_max=None,
-               a_lat_max=2.5,      # m/s^2 lateral comfort/limit
-               a_acc_max=1.5,      # m/s^2 forward accel
-               a_dec_max=2.5):     # m/s^2 braking/decel
-    """
+               a_lat_max=2.5,      # m/s^2 lateral comfort/limit, originally 2.5
+               a_acc_max=1.5,      # m/s^2 forward accel, 1.5
+               a_dec_max=2.5):     # m/s^2 braking/decel, 2.5
+    
     v_curve = sqrt(a_lat_max / max(kappa, eps))
     Then enforce longitudinal accel/decel limits via forward/backward pass.
-    """
+    
     eps = 1e-6
     if v_max is None or v_max <= 0:
         v_max = 15.0  # fallback (≈54 km/h)
@@ -185,12 +186,52 @@ def speed_plan(P, kappa,
         v[i] = min(v[i], np.sqrt(v[i+1]**2 + 2.0 * a_dec_max * ds[i]))
 
     return v
+"""
+
+def speed_plan(P, kappa,
+               v_min=1.0, v_max=None,
+               a_lat_max=2.5,      # m/s^2 lateral comfort/limit
+               a_acc_max=1.5,      # m/s^2 forward accel
+               a_dec_max=2.5,      # m/s^2 braking/decel
+               speed_scale = 1.2,
+               kappa_threshold = 1e-2): 
+    """
+    v_curve = sqrt(a_lat_max / max(kappa, eps))
+    Then enforce longitudinal accel/decel limits via forward/backward pass.
+    """
+    eps = 1e-6
+    if v_max is None or v_max <= 0:
+        v_max = 15.0  # fallback (≈54 km/h)
+
+    # Curve speed
+    v_des = np.sqrt(np.clip(a_lat_max / np.maximum(kappa, eps), 0, (v_max+10)**2))
+    
+    # Boost only on curves
+    curve_indices = kappa > kappa_threshold
+    v_des[curve_indices] *= speed_scale
+    
+    v_des = np.clip(v_des, v_min, v_max)
+
+
+    # Longitudinal constraints along arc length
+    s, ds = arc_lengths(P)
+    v = v_des.copy()
+
+    # Forward pass (acceleration limit)
+    for i in range(1, len(v)):
+        v[i] = min(v[i], np.sqrt(v[i-1]**2 + 2.0 * a_acc_max * ds[i-1]))
+
+    # Backward pass (deceleration limit)
+    for i in range(len(v)-2, -1, -1):
+        v[i] = min(v[i], np.sqrt(v[i+1]**2 + 2.0 * a_dec_max * ds[i]))
+
+    return v
 
 # ----------------
 # MAIN FUNCTION
 # ----------------
 
-df = pd.read_csv("../data/raceline_awsim_30km_from_garage_og.csv")
+df = pd.read_csv("raceline_awsim_30km_from_garage_redrawn.csv")
 
 # Extract path (assumes columns named exactly as you showed)
 Px = df["x"].to_numpy(dtype=float)
@@ -208,8 +249,8 @@ kappa_raw = discrete_curvature(P_raw)
 P_adapt, kappa_adapt = adaptive_downsample(
     P_dense, kappa_dense,
     ds_min=0.01,      # smallest spacing in tight turns (m)
-    ds_max=6.0,      # largest spacing on straights (m)
-    kappa_scale=14.0 # higher => more aggressive densification in curves
+    ds_max=4.0,      # largest spacing on straights (m)
+    kappa_scale=17.0 # higher => more aggressive densification in curves
 )
 """
 P_adapt, kappa_adapt = adaptive_downsample(
@@ -226,13 +267,13 @@ xq, yq, zq, wq = quat_from_yaw(yaw)
 
 # 5) Speed plan: use your data's max speed as the straight-line cap (if present)
 # v_max_cap = float(df["speed"].max()) if "speed" in df.columns else 15.0
-v_max_cap = 50.0
+v_max_cap = 15.0
 speed = speed_plan(
     P_adapt, kappa_adapt,
     v_min=1.0, v_max=v_max_cap,
-    a_lat_max=25.5,   # tune: lower => slower through curves
-    a_acc_max=40.0,   # tune: how quickly to speed up
-    a_dec_max=15.5    # tune: how hard you allow braking
+    a_lat_max=20,   # tune: lower => slower through curves 25
+    a_acc_max=12,   # tune: how quickly to speed up 40
+    a_dec_max=15    # tune: how hard you allow braking 15.5
 )
 
 # 6) Build the new waypoint table with your original schema

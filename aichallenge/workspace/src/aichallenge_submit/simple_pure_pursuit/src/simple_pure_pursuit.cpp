@@ -73,9 +73,22 @@ void SimplePurePursuit::onTimer()
     use_external_target_vel_ ? external_target_vel_ : closest_traj_point.longitudinal_velocity_mps;
   double current_longitudinal_vel = odometry_->twist.twist.linear.x;
 
+  
+
+  size_t loop_start_idx = 27;
+  
+  float speed_proportional_gain_adjusted = 6.0;
+
   cmd.longitudinal.speed = target_longitudinal_vel;
-  cmd.longitudinal.acceleration =
+  cmd.longitudinal.acceleration = target_longitudinal_vel - current_longitudinal_vel < 0 ? 3.0 
+  : (std::fabs(closest_traj_point_idx - loop_start_idx) <= 20) ?
+    speed_proportional_gain_adjusted * (target_longitudinal_vel - current_longitudinal_vel) :
     speed_proportional_gain_ * (target_longitudinal_vel - current_longitudinal_vel);
+  // cmd.longitudinal.acceleration = (std::fabs(closest_traj_point_idx - loop_start_idx) <= 20) ?
+  //   speed_proportional_gain_adjusted * (target_longitudinal_vel - current_longitudinal_vel) :
+  //   speed_proportional_gain_ * (target_longitudinal_vel - current_longitudinal_vel);
+
+  
 
   // calc lateral control
   //// calc lookahead distance
@@ -87,18 +100,18 @@ void SimplePurePursuit::onTimer()
                   wheel_base_ / 2.0 * std::sin(odometry_->pose.pose.orientation.z);
   
   /*
-                  //// search lookahead point
+                  //// search lookahead point13
   auto lookahead_point_itr = std::find_if(
     trajectory_->points.begin() + closest_traj_point_idx, trajectory_->points.end(),
     [&](const TrajectoryPoint & point) {
       return std::hypot(point.pose.position.x - rear_x, point.pose.position.y - rear_y) >=
              lookahead_distance;
+  std::vector<TrajectoryPoint>::iterator lookahead_point_itr;
+  auto distance_check = [&](co
     });
 */
 
 //// search lookahead point
-
-  size_t loop_start_idx = 12;
   std::vector<TrajectoryPoint>::iterator lookahead_point_itr;
   auto distance_check = [&](const TrajectoryPoint &point)
   {
@@ -129,6 +142,11 @@ void SimplePurePursuit::onTimer()
       lookahead_point_itr = std::find_if(
           trajectory_->points.begin() + loop_start_idx, trajectory_->points.begin() + closest_traj_point_idx,
           distance_check);
+    }
+
+    if (lookahead_point_itr == trajectory_->points.end())
+    {
+      lookahead_point_itr = trajectory_->points.begin() + std::min(closest_traj_point_idx+1, trajectory_->points.size()-1);
     }
   }
 

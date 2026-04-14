@@ -121,8 +121,8 @@ class PathVisualizer:
         self.control_velocities = self.original_velocities[path_indices]
 
         # Set end point same as start point for path
-        self.control_points[-1] = self.control_points[0]
-        self.control_velocities[-1] = self.control_velocities[0]
+        # self.control_points[-1] = self.control_points[0]
+        # self.control_velocities[-1] = self.control_velocities[0]
         
         # Initialize interpolated path
         self.update_interpolated_path()
@@ -144,11 +144,11 @@ class PathVisualizer:
         t = np.linspace(0, 1, len(self.control_points))
         
         # Create interpolation for path
-        cs_x = CubicSpline(t, self.control_points[:, 0], bc_type='periodic')
-        cs_y = CubicSpline(t, self.control_points[:, 1], bc_type='periodic')
+        cs_x = CubicSpline(t, self.control_points[:, 0], bc_type='natural')
+        cs_y = CubicSpline(t, self.control_points[:, 1], bc_type='natural')
         
         # Create interpolation for velocities
-        cs_v = CubicSpline(t, self.control_velocities, bc_type='periodic')
+        cs_v = CubicSpline(t, self.control_velocities, bc_type='natural')
         
         # Display path (high resolution for smooth visualization)
         t_fine = np.linspace(0, 1, 200)
@@ -255,7 +255,7 @@ if __name__ == "__main__":
 
     print(f"Starting visualization with file: {csv_path}")
     try:
-        visualizer = PathVisualizer(csv_path, n_control_points=113)
+        visualizer = PathVisualizer(csv_path, n_control_points=230)
         visualizer.run()
     except Exception as e:
         print(f"Error: {str(e)}")
